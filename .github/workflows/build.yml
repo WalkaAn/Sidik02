@@ -1,0 +1,57 @@
+name: Build APK
+
+on:
+  push:
+    branches: [main, master]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # Kalau proyek diunggah sebagai satu file .zip, ekstrak dulu.
+      - name: Ekstrak zip jika ada
+        run: |
+          if [ ! -d app ] && ls ./*.zip >/dev/null 2>&1; then
+            unzip -q -o ./*.zip -d _unz
+            cp -r _unz/*/. .
+          fi
+          ls -la
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.7
+
+      - name: Build APK debug
+        run: |
+          set -o pipefail
+          gradle assembleDebug --no-daemon --stacktrace 2>&1 | tee build.log
+
+      # Bila gagal: tulis ringkasan galat ke halaman ringkasan (Summary) proses ini.
+      - name: Ringkasan galat
+        if: failure()
+        run: |
+          {
+            echo "## Galat build"
+            echo '```'
+            grep -E "^e: |error:|What went wrong|FAILED|Execution failed" -A3 build.log | head -80
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: build-log
+          path: build.log
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SidikSuara-debug-apk
+          path: app/build/outputs/apk/debug/*.apk
